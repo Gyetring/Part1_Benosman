@@ -40,7 +40,7 @@ Part1_Benosman/
 │   └── io_loading_times.csv                 # MAT文件与Part 2 CSV读取耗时（与单点算法耗时分开记录）
 └── figures/
     ├── task2_fitting_comparison_E_MOTION_q0.{png,pdf,fig}   # E-MOTION 测试查询 0（对应样例CSV）
-    ├── task2_fitting_comparison_E_MOTION_q81.{png,pdf,fig}  # E-MOTION 评估查询 81（与Part 2参考查询对应）
+    ├── task2_fitting_comparison_E_MOTION_q150.{png,pdf,fig} # E-MOTION 评估查询 150（斜率适中、两平面方向一致）
     └── task2_fitting_comparison_DVSFLOW16_q81.{png,pdf,fig} # DVSFLOW16 评估查询 81（慢速边缘典型案例）
 ```
 
@@ -143,13 +143,13 @@ Part1_Benosman/
 
 交付目录 `figures/` 中提供了三组示例图（每组均含 300 DPI PNG、PDF 与可编辑 `.fig`）：
 - `task2_fitting_comparison_E_MOTION_q0.png`（对应 Part 2 提供的样例 `example_E_MOTION_0.csv`）
-- `task2_fitting_comparison_E_MOTION_q81.png`（E-MOTION 评估点 81）
+- `task2_fitting_comparison_E_MOTION_q150.png`（E-MOTION 评估点 150）
 - `task2_fitting_comparison_DVSFLOW16_q81.png`（DVSFLOW16 评估点 81，清晰展现慢速边缘下正交拟合与 OLS 的巨大差异）
 
 每幅图由三联图组成：
-- **(a) 3D 视图**：展示 16 条邻近事件点云、查询点 $(0,0,0)$、平面 1（蓝色，正交拟合）与平面 2（橙色，OLS 拟合），以及每个点到平面 1 的**蓝色垂线**和沿时间轴到平面 2 的**橙色竖直虚线**。
-- **(b) 2D 法向截面**：沿平面 1 法向梯度方向投影的完整剖面图，清晰呈现两条直线的斜率差异（平面 1 始终更陡、平面 2 被噪声拉平）。
-- **(c) 等比例（$1\text{ px} = 1\text{ ms}$）局部放大**：以严格的 `axis equal` 绘制高亮点处的几何关系并标出 $90^\circ$ 直角符号，直观呈现垂距 $d_\perp$ 与时间差 $|\delta t|$ 的比例关系。
+- **(a) 3D 视图**：以简洁的半透明多边形平面展示 16 条邻近事件点云、查询点 $(0,0,0)$、平面 1（蓝色实线边框，正交拟合）与平面 2（橙色虚线边框，OLS 拟合），以及每个点到平面 1 的**蓝色垂线**和沿时间轴到平面 2 的**橙色竖直虚线**（高亮点加粗显示）。
+- **(b) 高亮点精确二维剖面**：取经过高亮点 $P_k$ 且沿平面 1 法向的精确竖直剖面，完整呈现封闭直角三角形——蓝色实线垂距 $d_\perp$（在 E-MOTION 上采用严格 `1 px = 1 ms` 等比例并标出 $90^\circ$ 直角符号）、蓝色点线竖直时间差 $|\delta t_1|$（落点严格位于蓝色平面 1 交线上）以及橙色虚线竖直时间差 $|\delta t_2|$（落点严格位于橙色平面 2 交线上）。
+- **(c) 全部 16 条邻近事件的残差对比柱状图**：逐点对比正交垂距 $d_\perp$（蓝柱）与沿时间轴的 OLS 时间残差 $|\delta t_2|$（橙柱），直观展示压缩因子 $\cos\theta = 1/\sqrt{a^2+b^2+1}$ 在全体 16 个点上的量化效果。
 
 ### 结合传感器计时误差说明两种距离如何变化
 
