@@ -1,41 +1,49 @@
 %% CS270 Custom Project - Part 1 (Ryad Benosman Method)
-% Master script to reproduce all Part 1 experiments, CSV deliverables, and figures.
-% Compatible with MATLAB on both Windows and Linux (no external toolboxes required).
+% Run script to reproduce all Part 1 experiments, CSV deliverables, and figures.
 %
 % Usage:
 %   1. Ensure the MAT data folder and Part 2 handoff folder exist at the paths below
-%      (auto-detected relative to this script's parent directory by default).
 %   2. Run `run_part1_all` in MATLAB.
 %   3. All CSV outputs are written to `./results/` and figures to `./figures/`.
 
 clear; clc;
 
 %% 0. Path Configuration (auto-detects workspace folders; override if needed)
-script_dir = fileparts(mfilename('fullpath'));
-proj_root  = fileparts(script_dir);
-addpath(fullfile(script_dir, 'lib'));
+
+%  Note: Ensure that the directories are correctly structured.
+%  |-- CS270_MAT数据_378点.
+%  |-- CS_270_Part2数据给Part1_选点结果与样例 (Part 2 handoff CSVs)
+%  |-- Part1_Benosman (this script and related functions)
+
+script_dir = fileparts(mfilename('fullpath'));  % Part1_Benosman directory
+proj_root  = fileparts(script_dir);             % The parent directory of Part1_Benosman (project directory)
+addpath(fullfile(script_dir, 'lib'));           % Add all functions in Part1_Benosman/lib to the path
 
 % Locate MAT data directory and Part 2 handoff directory
-mat_dir   = find_matching_dir(proj_root, 'CS270_MAT*');
-part2_dir = find_matching_dir(proj_root, 'CS270_Part2*');
+mat_dir   = find_matching_dir(proj_root, 'CS270_MAT*');     % i.e. CS_270_MAT数据_378点.
+part2_dir = find_matching_dir(proj_root, 'CS270_Part2*');   % i.e. CS_270_Part2数据给Part1_选点结果与样例
 
-em_mat_path = fullfile(mat_dir, 'E-MOTION',  'COMMON_E_MOTION.mat');
-dv_mat_path = fullfile(mat_dir, 'DVSFLOW16', 'COMMON_DVSFLOW16.mat');
+% Resolve raw mat dataset
+em_mat_path = fullfile(mat_dir, 'E-MOTION',  'COMMON_E_MOTION.mat');    % Path to E-MOTION dataset MAT file
+dv_mat_path = fullfile(mat_dir, 'DVSFLOW16', 'COMMON_DVSFLOW16.mat');   % Path to DVSFLOW16 dataset MAT file
 
-p2_test_status_path = fullfile(part2_dir, 'test_27',        'selection_status.csv');
+% Resolve Part 2 selected point paths
+p2_test_status_path = fullfile(part2_dir, 'test_27',        'selection_status.csv');    
 p2_test_nb_path     = fullfile(part2_dir, 'test_27',        'neighbors.csv');
 p2_eval_status_path = fullfile(part2_dir, 'evaluation_378', 'selection_status.csv');
 p2_eval_nb_path     = fullfile(part2_dir, 'evaluation_378', 'neighbors.csv');
 
+% Output directories for results and figures
 out_res_dir = fullfile(script_dir, 'results');
 out_fig_dir = fullfile(script_dir, 'figures');
 if ~exist(out_res_dir, 'dir'), mkdir(out_res_dir); end
 if ~exist(out_fig_dir, 'dir'), mkdir(out_fig_dir); end
 
-%% 1. Fixed Parameters (calibrated strictly on test_27 before formal evaluation)
+%% 1. Fixed Parameters
 FIXED_TH_DIST = 1.0;   % Orthogonal distance threshold in scaled (1 px = 1 ms) units
 FIXED_TH_CONV = 1e-5;  % Convergence threshold ||pi_k - pi_{k-1}||_2 (Benosman Alg. 1)
 
+% Log configuration and fixed parameters
 fprintf('=== CS270 Part 1 (Benosman Method) ===\n');
 fprintf('MATLAB version : %s\n', version);
 fprintf('MAT directory  : %s\n', mat_dir);
@@ -44,24 +52,43 @@ fprintf('Fixed params   : th_dist = %.4g (at 1 ms = 1 px), th_conv = %.1e, min_u
     FIXED_TH_DIST, FIXED_TH_CONV);
 
 %% 2. Load Datasets & Part 2 Selections (timed separately as required by Part 3)
-t_load_em = tic;
+% Load datasets and Part 2 selections with timing
+t_load_em = tic;                        % Start a stopwatch timer for E-MOTION dataset loading
 datasets.EMOTION = load(em_mat_path);
-load_em_ms = toc(t_load_em) * 1e3;
+load_em_ms = toc(t_load_em) * 1e3;      % Elapsed time in milliseconds for E-MOTION dataset loading
 
+% Similarly, start a stopwatch timer for DVSFLOW16 dataset loading
 t_load_dv = tic;
 datasets.DVSFLOW16 = load(dv_mat_path);
-load_dv_ms = toc(t_load_dv) * 1e3;
+load_dv_ms = toc(t_load_dv) * 1e3;      
 
+% Load Part 2 selections with timing
 t_load_p2 = tic;
 p2_test_st = readtable(p2_test_status_path, 'TextType', 'string');
 p2_test_nb = readtable(p2_test_nb_path,     'TextType', 'string');
 p2_eval_st = readtable(p2_eval_status_path, 'TextType', 'string');
 p2_eval_nb = readtable(p2_eval_nb_path,     'TextType', 'string');
 load_p2_ms = toc(t_load_p2) * 1e3;
+% Note: the csv file structure: dataset,query_id,fit_order,dx_px,dy_px,dt_us for neighbors.csv
 
 fprintf('File loading times: E-MOTION = %.1f ms, DVSFLOW16 = %.1f ms, Part 2 CSVs = %.1f ms\n\n', ...
     load_em_ms, load_dv_ms, load_p2_ms);
 
+% To make it easier to write uniform format of for loop, we create this structure:
+% part2_splits{1}
+%     split = "test_27"
+%     status_tbl = test_27/selection_status.csv
+%     neighbors_tbl = test_27/neighbors.csv
+% part2_splits{2}
+%     split = "evaluation_378"
+%     status_tbl = evaluation_378/selection_status.csv
+%     neighbors_tbl = evaluation_378/neighbors.csv
+% then:
+% for si = 1:numel(part2_splits)
+%     sp = part2_splits{si};
+% split_name = sp.split;
+% st = sp.status_tbl;
+% nb = sp.neighbors_tbl;
 part2_splits = { ...
     struct('split', "test_27",        'status_tbl', p2_test_st, 'neighbors_tbl', p2_test_nb), ...
     struct('split', "evaluation_378", 'status_tbl', p2_eval_st, 'neighbors_tbl', p2_eval_nb) ...
@@ -74,7 +101,48 @@ tbl_io_timing = table( ...
     'VariableNames', {'operation', 'elapsed_ms'});
 writetable(tbl_io_timing, fullfile(out_res_dir, 'io_loading_times.csv'));
 
+
+% We'll be mainly using structures datasets.EMOTION.queries and datasets.EMOTION.clips
+% queries usage example:
+% i = qid + 1;
+% To get events:
+% xq = queries.xy(i, 1);
+% yq = queries.xy(i, 2);
+% tq = queries.t_us(i);
+% pq = queries.polarity(i);
+% To get ground truth:
+% [gt_vx, gt_vy] = queries.velocity_normal_px_s(i);
+% To get masks:
+% queries.development_mask queries.evaluation_mask
+% and then: dev_idx = find(em.queries.development_mask); to get the indices of development queries
+% To know which clip this query belongs to:
+% queries.clip_index_zero_based gives the zero-based index of the clip this query belongs to
+% so we use c = clips{double(clip_index_zero_based(qi)) + 1}; 
+
+% clips usage example:
+% c = datasets.EMOTION.clips{1};
+% and we mainly use c.x, c.y, c.t_us, and c.polarity
+% in task 1: we use clip.t_us to find time windows, and filter out corresponding x, y, polarity
+
+% after all that, the memory layout is like this:
+% datasets.EMOTION.queries
+% datasets.EMOTION.clips
+% datasets.DVSFLOW16.queries
+% datasets.DVSFLOW16.clips
+% part2_splits
+%   ├── test_27
+%   │   ├── selection_status
+%   │   └── neighbors
+%   └── evaluation_378
+%       ├── selection_status
+%       └── neighbors
+% datasets: give raw events for task1(to select neigbors itself) and its ground truth
+% part2_splits: give task2 & task3 the 16 neighbors they must use
+
+
+% ================= algorithm execution begin =================
 %% 3. Run Task 1: Benosman Paper Config (3x3, +-1 ms, iter) vs Control (5x5, +-5 ms, all)
+% Task 1 needs to select neighbors for each query based on the specified thresholds
 fprintf('--- Running Task 1 (Threshold calibration on test_27 + Paper vs Control) ---\n');
 [t1_res, t1_tune] = run_task1_benosman(datasets, p2_test_nb, FIXED_TH_DIST, FIXED_TH_CONV);
 writetable(t1_tune, fullfile(out_res_dir, 'task1_tuning_test27.csv'));
@@ -86,6 +154,7 @@ fprintf('--- Running Task 2 (3 Fitting Methods on 16 Connected Neighbors) ---\n'
 %% 5. Run Task 3: Time Units, Coordinate Origin, and Space-Time Scaling
 fprintf('--- Running Task 3 (Time Units, Coordinate Origin, Space-Time Scale) ---\n');
 [t3_res, t3_diag] = run_task3_units_origin_scale(datasets, part2_splits);
+% ================= algorithm execution end =================
 
 %% 6. Save Standardized Per-Query CSV Results (Split into test_27 and evaluation_378)
 std_cols = {'dataset', 'setting', 'query_id', 'vx_px_s', 'vy_px_s', 'elapsed_ms', 'invalid_reason'};
